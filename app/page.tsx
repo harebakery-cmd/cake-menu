@@ -205,22 +205,12 @@ const normalizeStoreData = (item: StoreData): StoreData => ({
   customIconSamples: item.customIconSamples || [],
   customStickerSamples: item.customStickerSamples || [],
   lineHeight: item.lineHeight || 1.25,
-  products: item.products.map((product, index) => {
-    if (index >= 2) return { ...product, infoText: product.infoText || "" };
-    const isSmallSize = (size: string) => {
-      const number = Number(size.match(/\d+/)?.[0] || 0);
-      return number > 0 && number < 3;
-    };
-    const featuredOptions = product.featuredOptions?.length
-      ? product.featuredOptions
-      : product.options.filter((option) => isSmallSize(option.size)).map(({ size, price }) => ({ size, price }));
-    return {
-      ...product,
-      infoText: product.infoText || "",
-      featuredOptions,
-      options: product.options.filter((option) => !isSmallSize(option.size)),
-    };
-  }),
+  products: item.products.map((product) => ({
+    ...product,
+    infoText: product.infoText || "",
+    featuredOptions: product.featuredOptions || [],
+    options: product.options || [],
+  })),
   styles: { ...defaultStyles, ...item.styles },
 });
 const processImageFile = async (file: File, callback: (data: string) => void | Promise<void>) => {
@@ -408,6 +398,7 @@ export default function Home() {
     ? secondaryCount <= 4 ? 3 : secondaryCount <= 6 ? 4 : secondaryCount === 7 ? 3 : secondaryCount === 8 ? 5 : secondaryCount <= 10 ? 4 : 5
     : secondaryCount <= 4 ? Math.min(4, Math.max(2, secondaryCount)) : secondaryCount <= 9 ? 3 : 4;
   const rows = secondaryCount ? Math.ceil(secondaryCount / columns) : 0;
+  const centerLastRow = !landscape && secondaryCount > columns && columns === 3 ? secondaryCount % columns : 0;
   const landscapeRows = Math.max(1, Math.ceil((secondaryCount + (store?.twoTierEnabled ? 2 : 0)) / columns));
 
   const updateStore = (patch: Partial<StoreData>) => {
@@ -415,6 +406,11 @@ export default function Home() {
   };
   const updateProduct = (id: string, patch: Partial<Product>) => {
     updateStore({ products: store.products.map((item) => item.id === id ? { ...item, ...patch } : item) });
+  };
+  const updateSizeOption = (id: string, index: number, patch: Partial<SizeOption>) => {
+    const current = store.products.find((item) => item.id === id);
+    if (!current) return;
+    updateProduct(id, { options: current.options.map((option, optionIndex) => optionIndex === index ? { ...option, ...patch } : option) });
   };
   const saveGithubConnection = async () => {
     const token = githubTokenDraft.trim();
@@ -750,14 +746,19 @@ export default function Home() {
                 </div>
               </div>}
               <label className="check-row"><input type="checkbox" checked={product.reservation} onChange={(event) => updateProduct(product.id, { reservation: event.target.checked })} /><span>예약 주문만 가능</span></label>
-              <div className="repeat-field"><label className="field">추가 규격 <small>3호부터 입력 · 개수 제한 없음 · 한 줄에 호수 | 치수 | 가격</small>
-                <textarea rows={5} value={product.options.map((option) => option.size || option.dimension || option.price ? `${option.size} | ${option.dimension} | ${option.price}` : "").join("\n")} onChange={(event) => updateProduct(product.id, {
-                  options: event.target.value.split("\n").map((line) => {
-                      const [size = "", dimension = "", price = ""] = line.split("|").map((part) => part.trim());
-                      return { size, dimension, price };
-                    }).filter((option) => !option.size || Number(option.size.match(/\d+/)?.[0] || 3) >= 3),
-                })} onBlur={() => updateProduct(product.id, { options: product.options.filter((option) => option.size || option.dimension || option.price) })} placeholder={"3호 | 21cm | 48,000\n4호 | 24cm | 52,000"} />
-              </label><button type="button" className="inline-add" onClick={() => updateProduct(product.id, { options: [...product.options, { size: "", dimension: "", price: "" }] })}>＋ 규격 한 줄 추가</button></div>
+              <div className="repeat-field">
+                <div className="repeat-label">추가 규격 <small>2호부터도 입력 가능 · 표시 순서대로 추가</small></div>
+                <div className="size-table" role="group" aria-label="추가 규격">
+                  <div className="size-table-head"><span>호</span><span>cm</span><span>가격</span><span aria-hidden="true" /></div>
+                  {product.options.map((option, index) => <div className="size-table-row" key={index}>
+                    <input aria-label={`추가 규격 ${index + 1} 호수`} value={option.size} onChange={(event) => updateSizeOption(product.id, index, { size: event.target.value })} placeholder="2호" />
+                    <input aria-label={`추가 규격 ${index + 1} cm`} value={option.dimension} onChange={(event) => updateSizeOption(product.id, index, { dimension: event.target.value })} placeholder="18cm" />
+                    <input aria-label={`추가 규격 ${index + 1} 가격`} inputMode="numeric" value={option.price} onChange={(event) => updateSizeOption(product.id, index, { price: event.target.value.replace(/[^0-9,]/g, "") })} placeholder="35,000" />
+                    <button type="button" aria-label={`추가 규격 ${index + 1} 삭제`} onClick={() => updateProduct(product.id, { options: product.options.filter((_, optionIndex) => optionIndex !== index) })}>×</button>
+                  </div>)}
+                </div>
+                <button type="button" className="inline-add" onClick={() => updateProduct(product.id, { options: [...product.options, { size: "", dimension: "", price: "" }] })}>＋ 규격 추가</button>
+              </div>
               <details className="header-editor sticker-editor bottom-tool">
                 <summary><span><b>아이콘 · 스티커</b><small>선택 상품 사진 위에 표시</small></span><i>편집</i></summary>
                 <span className="picker-label">스티커</span>
@@ -922,7 +923,7 @@ export default function Home() {
                   <div className="main-products">
                     {store.products.slice(0, 2).map((item) => <MenuProduct key={item.id} product={item} main selected={selectedId === item.id} onSelect={() => { setSelectedId(item.id); setTab("menu"); }} />)}
                   </div>
-                  <div className={`secondary-products ${landscape && store.twoTierEnabled && columns === 4 && secondaryCount % columns === 1 ? "expand-last-product" : ""}`}>
+                  <div className={`secondary-products ${landscape && store.twoTierEnabled && columns === 4 && secondaryCount % columns === 1 ? "expand-last-product" : ""} ${centerLastRow === 1 ? "center-last-one" : centerLastRow === 2 ? "center-last-two" : ""}`}>
                     {store.products.slice(2).map((item) => <MenuProduct key={item.id} product={item} selected={selectedId === item.id} onSelect={() => { setSelectedId(item.id); setTab("menu"); }} />)}
                     {landscape && store.twoTierEnabled && twoTierPanel}
                   </div>
@@ -949,7 +950,7 @@ function MenuProduct({ product, main = false, selected, onSelect }: { product: P
     "--image-scale": main ? 1 : imageScale,
   } as CSSProperties} onClick={onSelect}>
       <div className="cake-image">
-        {product.image ? <img src={product.image} alt={product.name} /> : <span className="cake-placeholder"><i>🍰</i><small>사진 추가</small></span>}
+        {product.image ? <img src={product.image} alt={product.name} /> : <span className="cake-placeholder" aria-label="사진 미등록" />}
         {product.iconImage ? <span className="product-icon custom-visual" aria-hidden="true"><img src={product.iconImage} alt="" /></span> : product.icon && <span className="product-icon" aria-hidden="true">{product.icon}</span>}
         {product.stickerImage ? <span className="product-sticker custom-visual" aria-hidden="true"><img src={product.stickerImage} alt="" /></span> : product.sticker && product.sticker !== "none" && <span className={`product-sticker ${product.sticker}`}>{stickerOptions.find((item) => item.value === product.sticker)?.label}</span>}
       </div>
