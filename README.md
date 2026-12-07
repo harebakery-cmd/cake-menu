@@ -4,10 +4,20 @@
 
 ## 바로 접속하는 주소
 
-- GitHub Pages: `https://harebakery-cmd.github.io/cake-menu/`
+- 손님용 메뉴판: `https://harebakery-cmd.github.io/cake-menu/`
+- 편집기: `https://harebakery-cmd.github.io/cake-menu/editor/`
 - 기존 비공개 사이트: `https://harehare-cake-menu.avionenpapier1.chatgpt.site`
 
 `npm run dev`나 `localhost` 실행은 필요하지 않습니다.
+
+## 편집기에서 공개 메뉴판 저장하기
+
+1. 편집기 링크를 엽니다. 기존 GitHub Pages 주소에서 작업한 내용은 같은 브라우저에 남아 있습니다.
+2. **점포 저장 → GitHub 사진 자동 업로드**에서 GitHub 토큰을 연결합니다. 저장소 `harebakery-cmd/cake-menu`에 Contents 읽기·쓰기 권한이 필요합니다.
+3. 상품과 점포를 수정하고 상단 **저장**을 누릅니다. 전체 점포 데이터가 GitHub Pages에 공개됩니다.
+4. 손님용 링크를 새 창에서 열어 결과를 확인합니다. 공개 반영에는 잠시 시간이 걸릴 수 있습니다.
+
+손님용 화면에는 점포 선택과 메뉴판만 나옵니다. 편집기 주소를 아는 사람도 GitHub 쓰기 권한이 없으면 공개 내용을 바꿀 수 없습니다. 토큰을 다른 사람에게 전달하지 마세요.
 
 ## GitHub Pages 처음 설정
 
