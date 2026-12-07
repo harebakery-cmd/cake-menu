@@ -3,7 +3,7 @@ name: Build GitHub Pages menu
 on:
   push:
     branches:
-      - feature/public-menu-links-20261207
+      - 'feature/**'
   workflow_dispatch:
 
 permissions:

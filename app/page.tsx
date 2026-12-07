@@ -691,6 +691,7 @@ export default function Home() {
           <span className={`save-state ${savedPulse ? "show" : ""}`}>공개 저장됨</span>
           <button className="button ghost" onClick={saveNow} disabled={publishing}>{publishing ? "공개 저장 중…" : "저장"}</button>
           <button className="button ink" onClick={() => window.print()}>인쇄하기</button>
+          <a className="button ghost public-menu-link" href={PUBLIC_BASE} target="_blank" rel="noopener noreferrer">고객용 메뉴판 보기 ↗</a>
         </div>}
       </header>
 
