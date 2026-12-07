@@ -59,6 +59,8 @@ const GITHUB_IMAGE_BASE = "https://raw.githubusercontent.com/harebakery-cmd/cake
 const GITHUB_OWNER = "harebakery-cmd";
 const GITHUB_REPO = "cake-menu";
 const GITHUB_BRANCH = "main";
+const PUBLIC_MENU_FILE = "docs/menu-data.json";
+const SOURCE_MENU_FILE = "public/menu-data.json";
 const GITHUB_TOKEN_SESSION_KEY = "hare-cake-menu-github-token";
 const GITHUB_TOKEN_LOCAL_KEY = "hare-cake-menu-github-token-remembered";
 
@@ -329,7 +331,10 @@ const sampleImageFile = async (event: ChangeEvent<HTMLInputElement>, callback: (
 };
 
 export default function Home() {
+  const editorMode = typeof window !== "undefined" && /\/editor\/?$/.test(window.location.pathname);
   const [stores, setStores] = useState<StoreData[]>([]);
+  const [publicError, setPublicError] = useState("");
+  const [publishing, setPublishing] = useState(false);
   const [activeId, setActiveId] = useState("");
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState<"menu" | "stores" | "type" | "print">("menu");
@@ -343,6 +348,7 @@ export default function Home() {
   const importRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (!editorMode) return;
     const rememberedToken = localStorage.getItem(GITHUB_TOKEN_LOCAL_KEY) || "";
     const sessionToken = sessionStorage.getItem(GITHUB_TOKEN_SESSION_KEY) || "";
     const token = rememberedToken || sessionToken;
@@ -352,32 +358,46 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      const parsed = stored ? JSON.parse(stored) : [];
-      const next = Array.isArray(parsed) && parsed.length
-        ? parsed.map((item: StoreData) => normalizeStoreData(item))
-        : [initialStore()];
-      setStores(next);
-      setActiveId(next[0].id);
-      setSelectedId(next[0].products[0]?.id || "");
-    } catch {
-      const first = initialStore();
-      setStores([first]);
-      setActiveId(first.id);
-      setSelectedId(first.products[0].id);
+    if (editorMode) {
+      try {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        const parsed = stored ? JSON.parse(stored) : [];
+        const next = Array.isArray(parsed) && parsed.length
+          ? parsed.map((item: StoreData) => normalizeStoreData(item))
+          : [initialStore()];
+        setStores(next);
+        setActiveId(next[0].id);
+        setSelectedId(next[0].products[0]?.id || "");
+      } catch {
+        const first = initialStore();
+        setStores([first]);
+        setActiveId(first.id);
+        setSelectedId(first.products[0].id);
+      }
+      setReady(true);
+      return;
     }
-    setReady(true);
-  }, []);
+    fetch(`${publicAsset("menu-data.json")}?v=${Date.now()}`, { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("아직 공개된 메뉴판이 없습니다.");
+        const data = await response.json();
+        if (!Array.isArray(data.stores) || !data.stores.length) throw new Error("아직 공개된 메뉴판이 없습니다.");
+        const next = data.stores.map((item: StoreData) => normalizeStoreData(item));
+        setStores(next);
+        setActiveId(next[0].id);
+      })
+      .catch((error) => setPublicError(error instanceof Error ? error.message : "메뉴판을 불러오지 못했습니다."))
+      .finally(() => setReady(true));
+  }, [editorMode]);
 
   useEffect(() => {
-    if (!ready || !stores.length) return;
+    if (!editorMode || !ready || !stores.length) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(stores));
     } catch {
       alert("사진 저장 공간이 부족합니다. 사용하지 않는 큰 사진을 삭제한 뒤 다시 시도해 주세요.");
     }
-  }, [stores, ready]);
+  }, [stores, ready, editorMode]);
 
   const store = stores.find((item) => item.id === activeId) || stores[0];
   const product = store?.products.find((item) => item.id === selectedId) || store?.products[0];
@@ -488,10 +508,58 @@ export default function Home() {
         : { customStickerSamples: [...samples, image], products });
     }));
   };
-  const saveNow = () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(stores));
-    setSavedPulse(true);
-    window.setTimeout(() => setSavedPulse(false), 1400);
+  const saveNow = async () => {
+    if (publishing) return;
+    if (!githubToken) {
+      setTab("stores");
+      alert("공개 저장을 하려면 점포 저장에서 GitHub 사진 자동 업로드를 먼저 연결해 주세요.");
+      return;
+    }
+    setPublishing(true);
+    try {
+      const data = JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), stores });
+      const bytes = new TextEncoder().encode(data);
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 8192) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+      }
+      const content = btoa(binary);
+      const headers = {
+        Accept: "application/vnd.github+json",
+        Authorization: `Bearer ${githubToken}`,
+        "Content-Type": "application/json",
+        "X-GitHub-Api-Version": "2022-11-28",
+      };
+      const publishFile = async (path: string) => {
+        const endpoint = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${path}`;
+        const current = await fetch(`${endpoint}?ref=${GITHUB_BRANCH}`, { headers });
+        if (!current.ok && current.status !== 404) throw new Error(`GitHub 연결 오류 (${current.status})`);
+        const sha = current.ok ? (await current.json()).sha : undefined;
+        const response = await fetch(endpoint, {
+          method: "PUT",
+          headers,
+          body: JSON.stringify({
+            message: `Publish cake menu: ${path}`,
+            content,
+            branch: GITHUB_BRANCH,
+            ...(sha ? { sha } : {}),
+          }),
+        });
+        if (!response.ok) {
+          const error = await response.json().catch(() => null);
+          throw new Error(error?.message || `공개 저장 오류 (${response.status})`);
+        }
+      };
+      await publishFile(SOURCE_MENU_FILE);
+      await publishFile(PUBLIC_MENU_FILE);
+      setSavedPulse(true);
+      window.setTimeout(() => setSavedPulse(false), 2000);
+      alert("공개 메뉴판에 저장했습니다. 손님용 링크에서 확인해 주세요.");
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "공개 저장에 실패했습니다.");
+    } finally {
+      setPublishing(false);
+    }
   };
   const addStore = () => {
     const next = initialStore();
@@ -589,7 +657,8 @@ export default function Home() {
     "--secondary-base-row": `${Math.ceil((store?.styles.base.size || 11) * (store?.lineHeight || 1.25))}px`,
   } as CSSProperties), [columns, landscapeRows, store]);
 
-  if (!ready || !store) return <main className="loading">메뉴판을 준비하고 있어요…</main>;
+  if (!ready) return <main className="loading">메뉴판을 준비하고 있어요…</main>;
+  if (!store) return <main className="loading">{publicError || "아직 공개된 메뉴판이 없습니다."}</main>;
 
   const twoTierPanel = <div className="two-tier-panel">
     <div className="two-tier-image">
@@ -602,14 +671,14 @@ export default function Home() {
   </div>;
 
   return (
-    <main className="app-shell">
+    <main className={`app-shell ${editorMode ? "" : "public-view"}`}>
       <header className="topbar">
         <div className="brand-lockup">
           <span className="brand-mark">H</span>
-          <span><strong>CAKE MENU STUDIO</strong><small>점포별 메뉴판 편집기</small></span>
+          <span><strong>{editorMode ? "CAKE MENU STUDIO" : "하레하레 케이크 메뉴판"}</strong>{editorMode && <small>점포별 메뉴판 편집기</small>}</span>
         </div>
         <div className="store-switcher">
-          <label htmlFor="store-select">현재 점포</label>
+          <label htmlFor="store-select">점포</label>
           <select id="store-select" value={activeId} onChange={(event) => {
             setActiveId(event.target.value);
             const next = stores.find((item) => item.id === event.target.value);
@@ -618,15 +687,15 @@ export default function Home() {
             {stores.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
           </select>
         </div>
-        <div className="top-actions">
-          <span className={`save-state ${savedPulse ? "show" : ""}`}>저장됨</span>
-          <button className="button ghost" onClick={saveNow}>저장</button>
+        {editorMode && <div className="top-actions">
+          <span className={`save-state ${savedPulse ? "show" : ""}`}>공개 저장됨</span>
+          <button className="button ghost" onClick={saveNow} disabled={publishing}>{publishing ? "공개 저장 중…" : "저장"}</button>
           <button className="button ink" onClick={() => window.print()}>인쇄하기</button>
-        </div>
+        </div>}
       </header>
 
       <section className="workspace">
-        <aside className="panel left-panel">
+        {editorMode && <aside className="panel left-panel">
           <nav className="tabs" aria-label="편집 메뉴">
             <button className={tab === "menu" ? "active" : ""} onClick={() => setTab("menu")}>메뉴</button>
             <button className={tab === "stores" ? "active" : ""} onClick={() => setTab("stores")}>점포 저장</button>
@@ -898,14 +967,14 @@ export default function Home() {
             <button className="button ink full" onClick={() => window.print()}>인쇄 미리보기 열기</button>
             <p className="helper">인쇄 창에서 용지는 {printPaper}, 방향은 {landscape ? "가로" : "세로"}, 배율은 100%, 여백은 없음, 배경 그래픽은 켜짐으로 설정해 주세요.</p>
           </div>}
-        </aside>
+        </aside>}
 
         <section className="preview-stage">
-          <div className="preview-toolbar">
+          {editorMode && <div className="preview-toolbar">
             <span><i className="live-dot" /> 실시간 미리보기</span>
             <span>자동 배치 <b>{columns}열 × {rows}행</b></span>
             <span>{paperLabel} · {landscape ? "가로" : "세로"} · {sheetWidth} × {sheetHeight}mm</span>
-          </div>
+          </div>}
           <style>{`@page { size: ${printPaper} ${store.orientation}; margin: 0; }`}</style>
           <div className={`print-sheet ${store.paper} ${store.orientation}`} style={{ "--print-width": `${printWidth}mm`, "--print-height": `${printHeight}mm`, "--print-scale": printScale } as CSSProperties}>
             <article className={`menu-page paper-${store.paper} orientation-${store.orientation}`} style={pageStyle}>
@@ -916,15 +985,15 @@ export default function Home() {
                     <input type="file" accept="image/*" onChange={(event) => imageFile(event, (data) => saveImage(data, "logo.webp", (logo) => updateStore({ logo })))} />
                     {store.logo ? <img src={store.logo} alt="점포 로고" /> : <span><b>{store.title}</b><small>로고 공간 · 클릭하여 업로드</small></span>}
                   </label>
-                  <textarea className="info-input" value={store.info} onChange={(event) => updateStore({ info: event.target.value })} aria-label="상단 안내 정보" />
-                  <input className="notice-input" value={store.notice} onChange={(event) => updateStore({ notice: event.target.value })} aria-label="강조 안내문" />
+                  <textarea className="info-input" value={store.info} onChange={(event) => updateStore({ info: event.target.value })} aria-label="상단 안내 정보" readOnly={!editorMode} />
+                  <input className="notice-input" value={store.notice} onChange={(event) => updateStore({ notice: event.target.value })} aria-label="강조 안내문" readOnly={!editorMode} />
                 </header>
                 <section className="product-area">
                   <div className="main-products">
-                    {store.products.slice(0, 2).map((item) => <MenuProduct key={item.id} product={item} main selected={selectedId === item.id} onSelect={() => { setSelectedId(item.id); setTab("menu"); }} />)}
+                    {store.products.slice(0, 2).map((item) => <MenuProduct key={item.id} product={item} main selected={editorMode && selectedId === item.id} onSelect={() => { if (editorMode) { setSelectedId(item.id); setTab("menu"); } }} />)}
                   </div>
                   <div className={`secondary-products ${landscape && store.twoTierEnabled && columns === 4 && secondaryCount % columns === 1 ? "expand-last-product" : ""} ${centerLastRow === 1 ? "center-last-one" : centerLastRow === 2 ? "center-last-two" : ""}`}>
-                    {store.products.slice(2).map((item) => <MenuProduct key={item.id} product={item} selected={selectedId === item.id} onSelect={() => { setSelectedId(item.id); setTab("menu"); }} />)}
+                    {store.products.slice(2).map((item) => <MenuProduct key={item.id} product={item} selected={editorMode && selectedId === item.id} onSelect={() => { if (editorMode) { setSelectedId(item.id); setTab("menu"); } }} />)}
                     {landscape && store.twoTierEnabled && twoTierPanel}
                   </div>
                   {!landscape && store.twoTierEnabled && twoTierPanel}
