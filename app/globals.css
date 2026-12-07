@@ -584,3 +584,18 @@ button { color: inherit; }
   .paper-a5 .corner-bl { left: -4mm; bottom: -4mm; border-right: .25mm solid #000; border-top: .25mm solid #000; }
   .paper-a5 .corner-br { right: -4mm; bottom: -4mm; border-left: .25mm solid #000; border-top: .25mm solid #000; }
 }
+
+
+/* Public link shows the published menu without editing controls. */
+.public-view .workspace { display: block; min-height: calc(100vh - 70px); }
+.public-view .preview-stage { padding: 28px 16px 50px; overflow: auto; }
+.public-view .logo-space, .public-view .menu-product { pointer-events: none; cursor: default; }
+.public-view .menu-product:hover { border-color: transparent; background: transparent; }
+.public-view .info-input, .public-view .notice-input { pointer-events: none; }
+@media (max-width: 760px) {
+  .public-view .preview-stage { padding: 18px 0 32px; }
+}
+
+@media (max-width: 760px) {
+  .app-shell:not(.public-view) .top-actions .ghost { display: inline-flex; }
+}
