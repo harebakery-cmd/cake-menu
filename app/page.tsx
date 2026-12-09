@@ -11,6 +11,7 @@ type Product = {
   image: string;
   infoText?: string;
   imageScale?: number;
+  imageScaleV3?: boolean;
   imageZoom?: number;
   imageWidth?: number;
   baseSize: string;
@@ -180,7 +181,7 @@ const initialStore = (): StoreData => ({
   twoTierImage: "",
   customIconSamples: [],
   customStickerSamples: [],
-  products: sampleProducts,
+  products: sampleProducts.map((product, index) => ({ ...product, imageScale: index < 2 ? 0.5 : 0.75, imageScaleV3: true })),
   styles: defaultStyles,
   lineHeight: 1.25,
   paper: "a4",
@@ -207,9 +208,11 @@ const normalizeStoreData = (item: StoreData): StoreData => ({
   customIconSamples: item.customIconSamples || [],
   customStickerSamples: item.customStickerSamples || [],
   lineHeight: item.lineHeight || 1.25,
-  products: item.products.map((product) => ({
+  products: item.products.map((product, index) => ({
     ...product,
-    imageScale: product.imageScale === 0.8 ? 0.5 : product.imageScale,
+    imageScale: !product.imageScaleV3 && index >= 2 && (product.imageScale == null || product.imageScale === 0.5 || product.imageScale === 0.8)
+      ? 0.75 : product.imageScale === 0.8 && !product.imageScaleV3 ? 0.5 : product.imageScale,
+    imageScaleV3: true,
     infoText: product.infoText || "",
     featuredOptions: product.featuredOptions || [],
     options: product.options || [],
@@ -579,7 +582,7 @@ export default function Home() {
     setSelectedId(next[0].products[0]?.id || "");
   };
   const addProduct = () => {
-    const next: Product = { id: uid(), name: "새 케이크", image: "", imageScale: 0.5, baseSize: "1호", basePrice: "0", reservation: false, featuredOptions: [], options: [], sticker: "none", icon: "" };
+    const next: Product = { id: uid(), name: "새 케이크", image: "", imageScale: 0.75, imageScaleV3: true, baseSize: "1호", basePrice: "0", reservation: false, featuredOptions: [], options: [], sticker: "none", icon: "" };
     updateStore({ products: [...store.products, next] });
     setSelectedId(next.id);
     setTab("menu");
@@ -784,9 +787,9 @@ export default function Home() {
               <div className="photo-ratio-controls">
                 <label className="photo-ratio-control">
                   <span>사진 크기 <b>{Math.round(getProductImageScale(product) * 100)}%</b></span>
-                  <input type="range" min="0.25" max="1.5" step="0.05" value={getProductImageScale(product)} onChange={(event) => updateProduct(product.id, { imageScale: Number(event.target.value) })} />
+                  <input type="range" min="0.25" max="1.5" step="0.05" value={getProductImageScale(product)} onChange={(event) => updateProduct(product.id, { imageScale: Number(event.target.value), imageScaleV3: true })} />
                 </label>
-                <button type="button" onClick={() => updateProduct(product.id, { imageScale: 0.5 })}>50%로 초기화</button>
+                <button type="button" onClick={() => updateProduct(product.id, { imageScale: store.products.findIndex((item) => item.id === product.id) < 2 ? 0.5 : 0.75, imageScaleV3: true })}>{store.products.findIndex((item) => item.id === product.id) < 2 ? "50%" : "75%"}로 초기화</button>
               </div>
               {store.products.findIndex((item) => item.id === product.id) >= 2 && <div className="product-info-editor">
                 <label className="field">제품 정보 문구
