@@ -449,7 +449,7 @@ button { color: inherit; }
 .secondary-products .product-info-line { grid-row: 2; }
 .secondary-products .base-line { grid-row: 3; }
 .cake-image { position: relative; display: grid; place-items: center; overflow: hidden; }
-.cake-image img { position: absolute; inset: 7%; width: 86%; height: 86%; max-width: none; max-height: none; object-fit: contain; filter: drop-shadow(0 5px 3px rgba(70,45,30,.14)); }
+.cake-image > img { position: absolute; inset: 7%; width: 86%; height: 86%; max-width: none; max-height: none; object-fit: contain; transform: scale(var(--image-scale, .5)); transform-origin: center; filter: drop-shadow(0 5px 3px rgba(70,45,30,.14)); }
 .product-icon { position: absolute; top: 7px; right: 8px; display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid rgba(135,103,79,.22); border-radius: 50%; background: rgba(255,255,255,.92); font-size: 17px; box-shadow: 0 3px 10px rgba(50,35,25,.1); }
 .product-sticker { position: absolute; left: 7px; top: 8px; padding: 4px 8px; border-radius: 3px; color: #fff; background: #7d302d; font-size: 8px; font-weight: 900; letter-spacing: .04em; box-shadow: 0 2px 6px rgba(50,35,25,.14); }
 .product-icon.custom-visual, .product-sticker.custom-visual { width: 32px; height: 32px; border: 0; border-radius: 0; padding: 0; background: transparent; box-shadow: none; }

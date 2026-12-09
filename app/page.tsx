@@ -209,6 +209,7 @@ const normalizeStoreData = (item: StoreData): StoreData => ({
   lineHeight: item.lineHeight || 1.25,
   products: item.products.map((product) => ({
     ...product,
+    imageScale: product.imageScale === 0.8 ? 0.5 : product.imageScale,
     infoText: product.infoText || "",
     featuredOptions: product.featuredOptions || [],
     options: product.options || [],
@@ -578,7 +579,7 @@ export default function Home() {
     setSelectedId(next[0].products[0]?.id || "");
   };
   const addProduct = () => {
-    const next: Product = { id: uid(), name: "새 케이크", image: "", imageScale: 0.8, baseSize: "1호", basePrice: "0", reservation: false, featuredOptions: [], options: [], sticker: "none", icon: "" };
+    const next: Product = { id: uid(), name: "새 케이크", image: "", imageScale: 0.5, baseSize: "1호", basePrice: "0", reservation: false, featuredOptions: [], options: [], sticker: "none", icon: "" };
     updateStore({ products: [...store.products, next] });
     setSelectedId(next.id);
     setTab("menu");
@@ -699,8 +700,8 @@ export default function Home() {
         {editorMode && <aside className="panel left-panel">
           <nav className="tabs" aria-label="편집 메뉴">
             <button className={tab === "menu" ? "active" : ""} onClick={() => setTab("menu")}>메뉴</button>
-            <button className={tab === "stores" ? "active" : ""} onClick={() => setTab("stores")}>점포 저장</button>
-            <button className={tab === "type" ? "active" : ""} onClick={() => setTab("type")}>글자</button>
+            <button className={tab === "stores" ? "active" : ""} onClick={() => setTab("stores")}>점포</button>
+            <button className={tab === "type" ? "active" : ""} onClick={() => setTab("type")}>폰트</button>
             <button className={tab === "print" ? "active" : ""} onClick={() => setTab("print")}>인쇄</button>
           </nav>
 
@@ -710,25 +711,8 @@ export default function Home() {
               <label className="field">기본 안내문
                 <textarea rows={3} value={store.info} onChange={(event) => updateStore({ info: event.target.value })} />
               </label>
-              <div className="header-style-row">
-                <label>글자 크기<input type="number" min="7" max="24" value={store.styles.info.size} onChange={(event) => updateStore({ styles: { ...store.styles, info: { ...store.styles.info, size: Number(event.target.value) } } })} /></label>
-                <label>색상<input type="color" value={store.styles.info.color} onChange={(event) => updateStore({ styles: { ...store.styles, info: { ...store.styles.info, color: event.target.value } } })} /></label>
-              </div>
               <label className="field">강조 안내문
                 <input value={store.notice} onChange={(event) => updateStore({ notice: event.target.value })} />
-              </label>
-              <div className="header-style-row">
-                <label>글자 크기<input type="number" min="7" max="24" value={store.styles.notice.size} onChange={(event) => updateStore({ styles: { ...store.styles, notice: { ...store.styles.notice, size: Number(event.target.value) } } })} /></label>
-                <label>색상<input type="color" value={store.styles.notice.color} onChange={(event) => updateStore({ styles: { ...store.styles, notice: { ...store.styles.notice, color: event.target.value } } })} /></label>
-              </div>
-              <label className="logo-width-control">
-                <span>로고·정보칸 세로 위치 <b>{store.headerOffset ?? -8}px</b></span>
-                <input type="range" min="-22" max="24" step="1" value={store.headerOffset ?? -8} onChange={(event) => updateStore({ headerOffset: Number(event.target.value) })} />
-              </label>
-              <label className="logo-width-control">
-                <span>메뉴 본문 세로 위치 <b>{store.contentOffset ?? -22}px</b></span>
-                <input type="range" min="-40" max="10" step="1" value={store.contentOffset ?? -22} onChange={(event) => updateStore({ contentOffset: Number(event.target.value) })} />
-                <small>로고부터 2단 케이크 안내까지만 이동합니다. 하단 선과 점포명은 고정됩니다.</small>
               </label>
             </details>
             <details className="header-editor two-tier-editor bottom-tool">
@@ -797,23 +781,18 @@ export default function Home() {
                 <input value={remoteImageValue(product.image)} onChange={(event) => updateProduct(product.id, { image: event.target.value })} onBlur={(event) => updateProduct(product.id, { image: normalizeGithubImageUrl(event.target.value) })} placeholder={`${GITHUB_IMAGE_BASE}product-name.png`} />
                 <small>GitHub의 파일 링크를 붙여 넣어도 자동으로 실제 이미지 주소로 바뀝니다.</small>
               </label>
-              {store.products.findIndex((item) => item.id === product.id) >= 2 && <div className="photo-ratio-controls">
+              <div className="photo-ratio-controls">
                 <label className="photo-ratio-control">
                   <span>사진 크기 <b>{Math.round(getProductImageScale(product) * 100)}%</b></span>
-                  <input type="range" min="0.5" max="1" step="0.05" value={getProductImageScale(product)} onChange={(event) => updateProduct(product.id, { imageScale: Number(event.target.value) })} />
+                  <input type="range" min="0.25" max="1.5" step="0.05" value={getProductImageScale(product)} onChange={(event) => updateProduct(product.id, { imageScale: Number(event.target.value) })} />
                 </label>
-                <button type="button" onClick={() => updateProduct(product.id, { imageScale: 0.8 })}>80%로 초기화</button>
-              </div>}
+                <button type="button" onClick={() => updateProduct(product.id, { imageScale: 0.5 })}>50%로 초기화</button>
+              </div>
               {store.products.findIndex((item) => item.id === product.id) >= 2 && <div className="product-info-editor">
                 <label className="field">제품 정보 문구
                   <input value={product.infoText || ""} onChange={(event) => updateProduct(product.id, { infoText: event.target.value })} placeholder="예: 딸기 비수기에는 제철 과일로 변경" />
                   <small>메뉴 3번부터 제품명과 호수·가격 사이에 표시됩니다.</small>
                 </label>
-                <div className="type-grid product-info-style">
-                  <label>크기<input type="number" min="7" max="24" value={store.styles.productInfo.size} onChange={(event) => updateStore({ styles: { ...store.styles, productInfo: { ...store.styles.productInfo, size: Number(event.target.value) } } })} /></label>
-                  <label>굵기<select value={store.styles.productInfo.weight} onChange={(event) => updateStore({ styles: { ...store.styles, productInfo: { ...store.styles.productInfo, weight: Number(event.target.value) } } })}><option value="400">보통</option><option value="500">중간</option><option value="700">굵게</option><option value="800">아주 굵게</option></select></label>
-                  <label>색상<span className="color-control"><input type="color" value={store.styles.productInfo.color} onChange={(event) => updateStore({ styles: { ...store.styles, productInfo: { ...store.styles.productInfo, color: event.target.value } } })} /><code>{store.styles.productInfo.color}</code></span></label>
-                </div>
               </div>}
               <label className="check-row"><input type="checkbox" checked={product.reservation} onChange={(event) => updateProduct(product.id, { reservation: event.target.checked })} /><span>예약 주문만 가능</span></label>
               <div className="repeat-field">
@@ -899,7 +878,6 @@ export default function Home() {
             </div>
             <div className="stack-actions">
               <button className="button warm" onClick={addStore}>＋ 새 점포 만들기</button>
-              <button className="button ghost" onClick={saveNow}>현재 상태 저장</button>
               <button className="button ghost" onClick={exportStores}>저장 파일 내보내기</button>
               <button className="button ghost" onClick={() => importRef.current?.click()}>저장 파일 불러오기</button>
               <button className="text-danger" onClick={deleteStore}>현재 점포 삭제</button>
@@ -928,7 +906,6 @@ export default function Home() {
 
           {tab === "type" && <div className="panel-body">
             <div className="section-heading"><span><b>글자 스타일</b><small>기본 글꼴은 Pretendard입니다</small></span></div>
-            <div className="font-family-card"><span>글꼴</span><b>Pretendard</b><small>가독성이 좋은 한국어 기본 서체</small></div>
             <label className="line-height-control">
               <span>전체 글자 줄 간격 <b>{(store.lineHeight || 1.25).toFixed(2)}</b></span>
               <input type="range" min="0.9" max="1.8" step="0.05" value={store.lineHeight || 1.25} onChange={(event) => updateStore({ lineHeight: Number(event.target.value) })} />
@@ -965,6 +942,18 @@ export default function Home() {
               <b>{paperLabel} · {landscape ? "가로" : "세로"} · {sheetWidth} × {sheetHeight}mm</b>
               <p>{paper === "a5" ? "A4 용지 가운데에 재단선과 함께 인쇄됩니다. 재단 후 크기는 " + sheetWidth + " × " + sheetHeight + "mm입니다." : paperLabel + " 용지 크기에 맞춰 메뉴판이 인쇄됩니다."}</p>
             </div>
+            <details className="header-editor print-layout-editor">
+              <summary><span><b>배치 위치</b><small>상단 정보와 메뉴 본문 조절</small></span><i>편집</i></summary>
+              <label className="logo-width-control">
+                <span>로고·정보칸 세로 위치 <b>{store.headerOffset ?? -8}px</b></span>
+                <input type="range" min="-22" max="24" step="1" value={store.headerOffset ?? -8} onChange={(event) => updateStore({ headerOffset: Number(event.target.value) })} />
+              </label>
+              <label className="logo-width-control">
+                <span>메뉴 본문 세로 위치 <b>{store.contentOffset ?? -22}px</b></span>
+                <input type="range" min="-40" max="10" step="1" value={store.contentOffset ?? -22} onChange={(event) => updateStore({ contentOffset: Number(event.target.value) })} />
+                <small>로고부터 2단 케이크 안내까지만 이동합니다. 하단 선과 점포명은 고정됩니다.</small>
+              </label>
+            </details>
             <button className="button ink full" onClick={() => window.print()}>인쇄 미리보기 열기</button>
             <p className="helper">인쇄 창에서 용지는 {printPaper}, 방향은 {landscape ? "가로" : "세로"}, 배율은 100%, 여백은 없음, 배경 그래픽은 켜짐으로 설정해 주세요.</p>
           </div>}
@@ -1011,13 +1000,13 @@ export default function Home() {
 
 function getProductImageScale(product: Product) {
   const legacyScale = product.imageZoom === product.imageWidth ? product.imageZoom : undefined;
-  return Math.min(1, Math.max(0.5, product.imageScale || legacyScale || 0.8));
+  return Math.min(1.5, Math.max(0.25, product.imageScale ?? legacyScale ?? 0.5));
 }
 
 function MenuProduct({ product, main = false, selected, onSelect }: { product: Product; main?: boolean; selected: boolean; onSelect: () => void }) {
   const imageScale = getProductImageScale(product);
   return <button className={`menu-product ${main ? "main-product" : ""} ${selected ? "editing" : ""}`} style={{
-    "--image-scale": main ? 1 : imageScale,
+    "--image-scale": imageScale,
   } as CSSProperties} onClick={onSelect}>
       <div className="cake-image">
         {product.image ? <img src={product.image} alt={product.name} /> : <span className="cake-placeholder" aria-label="사진 미등록" />}
