@@ -12,6 +12,7 @@ type Product = {
   infoText?: string;
   imageScale?: number;
   imageScaleV3?: boolean;
+  imageScaleV4?: boolean;
   imageZoom?: number;
   imageWidth?: number;
   baseSize: string;
@@ -181,7 +182,7 @@ const initialStore = (): StoreData => ({
   twoTierImage: "",
   customIconSamples: [],
   customStickerSamples: [],
-  products: sampleProducts.map((product, index) => ({ ...product, imageScale: index < 2 ? 0.5 : 0.75, imageScaleV3: true })),
+  products: sampleProducts.map((product, index) => ({ ...product, imageScale: index < 2 ? 0.5 : 1, imageScaleV3: true, imageScaleV4: true })),
   styles: defaultStyles,
   lineHeight: 1.25,
   paper: "a4",
@@ -210,9 +211,10 @@ const normalizeStoreData = (item: StoreData): StoreData => ({
   lineHeight: item.lineHeight || 1.25,
   products: item.products.map((product, index) => ({
     ...product,
-    imageScale: !product.imageScaleV3 && index >= 2 && (product.imageScale == null || product.imageScale === 0.5 || product.imageScale === 0.8)
-      ? 0.75 : product.imageScale === 0.8 && !product.imageScaleV3 ? 0.5 : product.imageScale,
+    imageScale: index >= 2 && !product.imageScaleV4 && (product.imageScale == null || [0.5, 0.75, 0.8].includes(product.imageScale))
+      ? 1 : product.imageScale === 0.8 && !product.imageScaleV3 ? 0.5 : product.imageScale,
     imageScaleV3: true,
+    imageScaleV4: true,
     infoText: product.infoText || "",
     featuredOptions: product.featuredOptions || [],
     options: product.options || [],
@@ -420,7 +422,7 @@ export default function Home() {
   const secondaryCount = Math.max(0, (store?.products.length || 0) - 2);
   const columns = landscape
     ? secondaryCount <= 4 ? 3 : secondaryCount <= 6 ? 4 : secondaryCount === 7 ? 3 : secondaryCount === 8 ? 5 : secondaryCount <= 10 ? 4 : 5
-    : secondaryCount <= 4 ? Math.min(4, Math.max(2, secondaryCount)) : secondaryCount <= 9 ? 3 : 4;
+    : secondaryCount <= 4 ? Math.min(4, Math.max(2, secondaryCount)) : secondaryCount <= 6 || secondaryCount === 9 ? 3 : 4;
   const rows = secondaryCount ? Math.ceil(secondaryCount / columns) : 0;
   const centerLastRow = !landscape && secondaryCount > columns && columns === 3 ? secondaryCount % columns : 0;
   const landscapeRows = Math.max(1, Math.ceil((secondaryCount + (store?.twoTierEnabled ? 2 : 0)) / columns));
@@ -582,7 +584,7 @@ export default function Home() {
     setSelectedId(next[0].products[0]?.id || "");
   };
   const addProduct = () => {
-    const next: Product = { id: uid(), name: "새 케이크", image: "", imageScale: 0.75, imageScaleV3: true, baseSize: "1호", basePrice: "0", reservation: false, featuredOptions: [], options: [], sticker: "none", icon: "" };
+    const next: Product = { id: uid(), name: "새 케이크", image: "", imageScale: 1, imageScaleV3: true, imageScaleV4: true, baseSize: "1호", basePrice: "0", reservation: false, featuredOptions: [], options: [], sticker: "none", icon: "" };
     updateStore({ products: [...store.products, next] });
     setSelectedId(next.id);
     setTab("menu");
@@ -787,9 +789,9 @@ export default function Home() {
               <div className="photo-ratio-controls">
                 <label className="photo-ratio-control">
                   <span>사진 크기 <b>{Math.round(getProductImageScale(product) * 100)}%</b></span>
-                  <input type="range" min="0.25" max="1.5" step="0.05" value={getProductImageScale(product)} onChange={(event) => updateProduct(product.id, { imageScale: Number(event.target.value), imageScaleV3: true })} />
+                  <input type="range" min="0.25" max="1.5" step="0.05" value={getProductImageScale(product)} onChange={(event) => updateProduct(product.id, { imageScale: Number(event.target.value), imageScaleV3: true, imageScaleV4: true })} />
                 </label>
-                <button type="button" onClick={() => updateProduct(product.id, { imageScale: store.products.findIndex((item) => item.id === product.id) < 2 ? 0.5 : 0.75, imageScaleV3: true })}>{store.products.findIndex((item) => item.id === product.id) < 2 ? "50%" : "75%"}로 초기화</button>
+                <button type="button" onClick={() => updateProduct(product.id, { imageScale: store.products.findIndex((item) => item.id === product.id) < 2 ? 0.5 : 1, imageScaleV3: true, imageScaleV4: true })}>{store.products.findIndex((item) => item.id === product.id) < 2 ? "50%" : "100%"}로 초기화</button>
               </div>
               {store.products.findIndex((item) => item.id === product.id) >= 2 && <div className="product-info-editor">
                 <label className="field">제품 정보 문구
