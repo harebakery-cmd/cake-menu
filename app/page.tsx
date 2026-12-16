@@ -54,6 +54,49 @@ type StoreData = {
 };
 
 const STORAGE_KEY = "hare-cake-menu-stores-v1";
+const EDITOR_DB_NAME = "hare-cake-menu-editor";
+const EDITOR_DB_STORE = "menu";
+
+function openEditorDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(EDITOR_DB_NAME, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(EDITOR_DB_STORE);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function readEditorStores(): Promise<StoreData[] | null> {
+  const db = await openEditorDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const transaction = db.transaction(EDITOR_DB_STORE, "readonly");
+      const request = transaction.objectStore(EDITOR_DB_STORE).get(STORAGE_KEY);
+      let result: StoreData[] | null = null;
+      request.onsuccess = () => { result = Array.isArray(request.result) ? request.result : null; };
+      transaction.oncomplete = () => resolve(result);
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function writeEditorStores(stores: StoreData[]): Promise<void> {
+  const db = await openEditorDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(EDITOR_DB_STORE, "readwrite");
+      transaction.objectStore(EDITOR_DB_STORE).put(stores, STORAGE_KEY);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally {
+    db.close();
+  }
+}
 const PUBLIC_BASE = import.meta.env.BASE_URL || "/";
 const publicAsset = (name: string) => `${PUBLIC_BASE.replace(/\/?$/, "/")}${name.replace(/^\//, "")}`;
 const DEFAULT_LOGO = publicAsset("harehare-logo.png");
@@ -351,6 +394,8 @@ export default function Home() {
   const [rememberGithubToken, setRememberGithubToken] = useState(false);
   const [githubUploadState, setGithubUploadState] = useState<"idle" | "uploading" | "success" | "error">("idle");
   const [githubUploadMessage, setGithubUploadMessage] = useState("");
+  const [storageError, setStorageError] = useState("");
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const importRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -365,23 +410,33 @@ export default function Home() {
 
   useEffect(() => {
     if (editorMode) {
-      try {
-        const stored = localStorage.getItem(STORAGE_KEY);
-        const parsed = stored ? JSON.parse(stored) : [];
-        const next = Array.isArray(parsed) && parsed.length
-          ? parsed.map((item: StoreData) => normalizeStoreData(item))
-          : [initialStore()];
+      let cancelled = false;
+      const loadEditor = async () => {
+        let parsed: StoreData[] | null = null;
+        try {
+          parsed = await readEditorStores();
+        } catch {
+          // Keep the original browser data readable if IndexedDB is unavailable.
+        }
+        if (!parsed?.length) {
+          try {
+            const legacy = localStorage.getItem(STORAGE_KEY);
+            const data = legacy ? JSON.parse(legacy) : null;
+            parsed = Array.isArray(data) ? data : null;
+          } catch {
+            setStorageError("기존 메뉴판을 읽지 못했습니다. 브라우저 데이터를 지우지 말고 저장 파일을 확인해 주세요.");
+            return;
+          }
+        }
+        if (cancelled) return;
+        const next = parsed?.length ? parsed.map((item) => normalizeStoreData(item)) : [initialStore()];
         setStores(next);
         setActiveId(next[0].id);
         setSelectedId(next[0].products[0]?.id || "");
-      } catch {
-        const first = initialStore();
-        setStores([first]);
-        setActiveId(first.id);
-        setSelectedId(first.products[0].id);
-      }
-      setReady(true);
-      return;
+        setReady(true);
+      };
+      void loadEditor();
+      return () => { cancelled = true; };
     }
     fetch(`${publicAsset("menu-data.json")}?v=${Date.now()}`, { cache: "no-store" })
       .then(async (response) => {
@@ -398,11 +453,22 @@ export default function Home() {
 
   useEffect(() => {
     if (!editorMode || !ready || !stores.length) return;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(stores));
-    } catch {
-      alert("사진 저장 공간이 부족합니다. 사용하지 않는 큰 사진을 삭제한 뒤 다시 시도해 주세요.");
-    }
+    // Serialize writes so an older snapshot cannot overwrite a newer edit.
+    saveQueue.current = saveQueue.current.catch(() => {}).then(async () => {
+      try {
+        await writeEditorStores(stores);
+        // Remove the size-limited copy only after the new copy is safely committed.
+        localStorage.removeItem(STORAGE_KEY);
+        setStorageError("");
+      } catch {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(stores));
+          setStorageError("");
+        } catch {
+          setStorageError("브라우저 자동 저장에 실패했습니다. 점포에서 저장 파일을 내보낸 뒤 브라우저 저장 공간을 확인해 주세요.");
+        }
+      }
+    });
   }, [stores, ready, editorMode]);
 
   const store = stores.find((item) => item.id === activeId) || stores[0];
@@ -479,8 +545,8 @@ export default function Home() {
     setGithubUploadMessage("연결 해제됨");
   };
   const saveImage = async (data: string, fileName: string, applyImage: (image: string) => void) => {
-    applyImage(data);
     if (!githubToken) {
+      applyImage(data);
       setGithubUploadState("idle");
       setGithubUploadMessage("GitHub 연결 전 · 이 브라우저에만 저장됨");
       return;
@@ -489,18 +555,22 @@ export default function Home() {
     setGithubUploadMessage(`${fileName} 자동 업로드 중`);
     try {
       const remoteUrl = await uploadImageToGithub(githubToken, fileName, data);
+      // The large data URL never enters the editor state when upload succeeds.
       applyImage(remoteUrl);
       setGithubUploadState("success");
       setGithubUploadMessage(`${fileName} GitHub 업로드 완료`);
     } catch (error) {
       setGithubUploadState("error");
-      setGithubUploadMessage(error instanceof Error ? error.message : "GitHub 업로드에 실패했습니다.");
+      setGithubUploadMessage(error instanceof Error ? error.message : "GitHub 업로드에 실패했습니다. 기존 사진은 유지됩니다.");
     }
   };
   const saveProductImage = async (data: string, productId: string) => {
-    const index = store.products.findIndex((item) => item.id === productId);
-    const fileName = `product-${String(Math.max(0, index) + 1).padStart(2, "0")}.webp`;
-    await saveImage(data, fileName, (image) => updateProduct(productId, { image }));
+    const storeId = store.id;
+    const fileName = `product-${storeId}-${productId}.webp`;
+    await saveImage(data, fileName, (image) => setStores((current) => current.map((item) =>
+      item.id === storeId ? { ...item, products: item.products.map((entry) =>
+        entry.id === productId ? { ...entry, image } : entry) } : item
+    )));
   };
   const addCustomSample = async (event: ChangeEvent<HTMLInputElement>, kind: "icon" | "sticker", productId: string) => {
     const samples = kind === "icon" ? (store.customIconSamples || []) : (store.customStickerSamples || []);
@@ -889,6 +959,7 @@ export default function Home() {
             </div>
             <input ref={importRef} hidden type="file" accept=".json,application/json" onChange={importStores} />
             <p className="helper">자동 저장은 현재 브라우저에 보관됩니다. 다른 컴퓨터로 옮길 때는 저장 파일을 내보내세요.</p>
+            {storageError && <p className="helper" role="alert">{storageError} <button type="button" onClick={exportStores}>저장 파일 내보내기</button></p>}
             <details className="github-connect-card" open={!githubToken}>
               <summary>
                 <span><b>GitHub 사진 자동 업로드</b><small>{githubToken ? "연결됨 · 사진 선택만 하면 자동 등록" : "처음 한 번만 업로드 권한 연결"}</small></span>
